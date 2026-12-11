@@ -66,7 +66,8 @@ public enum ProcessRunner {
     /// - Parameters:
     ///   - executable: Absolute path to the tool.
     ///   - args: Arguments, not shell-parsed — no quoting rules, no injection surface.
-    ///   - directory: Working directory, or nil to inherit.
+    ///   - directory: Working directory, or nil to inherit. One that does not exist (or is a file) launches nothing:
+    ///     the result is `status == -1` and no failure is reported.
     ///   - input: Written to the child's stdin and closed; nil leaves stdin inherited.
     ///   - environment: Extra variables layered over the process environment (after
     ///     `removing`, so a variable named in both is set to this value).
@@ -91,6 +92,9 @@ public enum ProcessRunner {
         timeout: TimeInterval? = nil,
         outputLimit: Int? = nil
     ) -> Result {
+        // A folder that is gone (a deleted checkout a poll still names) is not a tool failing: nothing is launched
+        // and nothing reported, so a host's diagnostics keep to real failures.
+        if let directory, !isExistingFolder(directory) { return Result(status: -1, stdout: Data(), stderr: Data()) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = args
@@ -153,6 +157,12 @@ public enum ProcessRunner {
         return Result(
             status: process.terminationStatus, stdout: sink.out, stderr: sink.err,
             timedOut: watchdog.fired.value, truncated: watchdog.overflowed.value)
+    }
+
+    /// Whether `url` names a folder that exists now (a link to one counts).
+    private static func isExistingFolder(_ url: URL) -> Bool {
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     /// Sets who hears of a run that could not launch or was ended at its timeout — a host's

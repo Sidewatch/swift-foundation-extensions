@@ -37,4 +37,20 @@ final class ProcessFailureReportTests: XCTestCase {
         _ = ProcessRunner.run("/nonexistent/folder/sometool", [])
         XCTAssertEqual(heard.lines.count, 2, "nil stops the reports")
     }
+
+    func testARunInAFolderThatIsGoneLaunchesNothingAndReportsNothing() {
+        let heard = Heard()
+        ProcessRunner.observeFailures { tool, reason in heard.add("\(tool): \(reason)") }
+        let gone = FileManager.default.temporaryDirectory.appendingPathComponent("gone-\(UUID().uuidString)")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("a-file-\(UUID().uuidString)")
+        FileManager.default.createFile(atPath: file.path, contents: Data("x".utf8))
+        defer { try? FileManager.default.removeItem(at: file) }
+        let inGone = ProcessRunner.run("/bin/echo", ["hi"], directory: gone)
+        let inFile = ProcessRunner.run("/bin/echo", ["hi"], directory: file)
+        XCTAssertFalse(inGone.launched)
+        XCTAssertFalse(inFile.launched)
+        XCTAssertEqual(heard.lines, [], "a folder that is gone is not a tool failing")
+        let here = ProcessRunner.run("/bin/pwd", [], directory: FileManager.default.temporaryDirectory)
+        XCTAssertTrue(here.launched && here.succeeded, "an existing folder still runs")
+    }
 }
